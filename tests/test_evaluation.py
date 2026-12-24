@@ -13,6 +13,7 @@ from dvf_robust.config import Fold, StudyConfig, load_config
 from dvf_robust.contamination import Contamination, contaminate
 from dvf_robust.errors import ConfigError
 from dvf_robust.experiments import (
+    construction_steps,
     cross_validate_linear,
     final_test,
     stress_generator,
@@ -84,6 +85,13 @@ def test_cross_validation_covers_every_estimator(
     table = cross_validate_linear(sales, config)
     assert table["model"].nunique() == 14
     assert table["mae_log"].max() < 0.4
+
+
+def test_location_improves_the_linear_regression(
+    sales: pd.DataFrame, config: StudyConfig
+) -> None:
+    error = construction_steps(sales, config).set_index("step")["mdape"]
+    assert error["department and commune"] < error["log price"]
 
 
 def test_robust_fit_beats_least_squares_under_contamination(

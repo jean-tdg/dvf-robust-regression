@@ -3,7 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[english]{babel}
 \usepackage{lmodern,microtype}
-\usepackage[margin=2.4cm]{geometry}
+\usepackage[margin=2.1cm]{geometry}
 \usepackage{amsmath,booktabs,graphicx,textcomp}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{enumitem}
@@ -14,7 +14,7 @@
 \DeclareMathOperator{\MAD}{MAD}
 \newcommand{\eur}{\texteuro}
 
-\title{Robust linear regressions and XGBoost on DVF 2025}
+\title{Can an explainable linear regression rival XGBoost?\\[4pt]\large A study of French property prices in 2025}
 \author{Jean Truding}
 \date{24 December 2026}
 
@@ -23,9 +23,11 @@
 
 \section{Question and data}
 
-The DVF file (\emph{demandes de valeurs fonci\`eres}) lists French property sales, and some of them are recorded at \eur 1. There are 350 such sales in 2025 among the sales of a single dwelling. Least squares gives them a very large influence, because it squares the residuals. This report tests ten linear regressions from the course on these data, from least squares to the MM-estimator, and then compares them with XGBoost.
+Linear regression is often presented as the most explainable model in machine learning. A prediction is a sum of terms, and each term can be read as an effect on the result. The thesis of this project is that a linear regression can also rival other machine learning methods when it is built correctly and used on a suitable dataset. I test it on the prices of French dwellings, with XGBoost as the benchmark.
 
-On the sales of November and December 2025, the error of XGBoost is about 7\,\% lower than the error of the MM-estimator. The robust regressions gain very little over least squares on the original data. The gap becomes large when errors are added to the training sample.
+Property sales are a suitable case for three reasons. There are many sales, a few variables such as the floor area and the location explain a good part of the price, and their effects are mostly multiplicative, so the logarithm of the price is close to a linear function. The data also contain wrong prices. In 2025, 350 sales of a single dwelling are recorded at \eur 1, and least squares gives them a very large influence. For this reason I compare least squares with nine robust regressions from the course.
+
+On the sales of November and December 2025, the median relative error is 20.6\,\% for the selected linear regression and 18.6\,\% for XGBoost. The linear regression comes close, but XGBoost stays ahead. The code is available at \url{https://github.com/jean-tdg/dvf-robust-regression}.
 
 DVF is published by the French tax administration (DGFiP) from notarial deeds and the land register~\cite{dvf}. Alsace, Moselle and Mayotte are not covered. The 2025 file has 3,793,113 lines. A sale often takes several lines, one per building or plot, and the total price is repeated on each of them. There is no sale identifier. I therefore grouped the lines with the same date, price, commune and disposition number.
 
@@ -81,11 +83,37 @@ These estimators protect badly against a point whose explanatory variables are a
 
 XGBoost~\cite{xgb} adds decision trees one after the other. I trained it with three losses: squared, absolute and pseudo-Huber. Twelve sets of parameters were tried on 200,000 sales, with validation MAE between 0.2827 and 0.2839. The selected set has a depth of 7 and an L2 penalty of 26. The learning rate is 0.05, and the number of trees comes from early stopping on the last validation period, with a maximum of 2,000.
 
-\section{Results on the original data}
+\section{Building the linear regression}
+
+Table~\ref{tab:steps} shows what each step brings on the two validation periods. A regression on the price in euros, with the variables of the dwelling only, has a median relative error of 40.3\,\%. The logarithm of the price lowers it to 36.5\,\%. Location brings the largest gain, and the error falls to 20.8\,\% with the cadastral section. The square of the floor area and the interactions change almost nothing on average. The robust loss then gives 20.0\,\%.
+
+\begin{table}[ht]
+\centering\small
+\caption{Construction of the linear regression, mean of the two validation periods. Each row adds one element to the previous one.}
+\label{tab:steps}
+\begin{tabular}{lcc}
+\toprule
+Step & Median relative error & Within 20\,\% \\
+\midrule
+Least squares on the price in euros & 40.3\,\% & 26.8\,\% \\
+Logarithm of the price and of the areas & 36.5\,\% & 28.2\,\% \\
+Department and commune & 21.8\,\% & 46.3\,\% \\
+Cadastral section & 20.8\,\% & 48.3\,\% \\
+Square and interactions & 20.8\,\% & 48.3\,\% \\
+MM-estimator instead of least squares & 20.0\,\% & 50.0\,\% \\
+\midrule
+XGBoost, absolute loss, same variables & 18.1\,\% & 54.0\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first linear regression is 22.2 points behind XGBoost and the last one is 1.9 points behind. XGBoost uses the location variables too, and I did not train it without them. The number of trees was also chosen on these periods, which favours XGBoost a little here.
+
+\section{Comparison with XGBoost}
 
 On the two validation periods, the six M-estimators and the MM-estimator all have a mean MAE between 0.3013 and 0.3014. Least squares is at 0.3065, LTS at 0.3056 and RANSAC at 0.3462. I also moved the constants to check their effect. Huber gives 0.3013 with $\delta = 1$ and 0.3018 with $\delta = 2$, and Tukey gives 0.3023 with $c = 3$ and 0.3013 with $c = 6$. I kept the constants of the course. XGBoost is at 0.2801 with the absolute loss, 0.2803 with the pseudo-Huber loss and 0.2871 with the squared loss.
 
-XGBoost is also ahead of all linear regressions on the test (Table~\ref{tab:test}). With the absolute loss, its MAE is lower than that of the MM-estimator by 0.0226, with an interval from 0.0216 to 0.0237. The median relative error goes from 20.6\,\% to 18.6\,\%.
+XGBoost is also ahead of all linear regressions on the test (Table~\ref{tab:test}). With the absolute loss, its MAE is lower than that of the MM-estimator by 0.0226, with an interval from 0.0216 to 0.0237. The median relative error goes from 20.6\,\% to 18.6\,\%. For 61\,\% of the test sales the two predictions differ by less than 10\,\%, and the MM-estimator is the closer one for 43\,\% of the sales.
 
 \begin{table}[ht]
 \centering\small
@@ -117,18 +145,35 @@ The six M-estimators and the MM-estimator are almost equal. Huber gains 0.0015 o
 
 The wrong or unusual prices still weigh a lot in the fit. The MM-estimator gives a weight of zero to 1.7\,\% of the 675,139 training sales, and these sales carry 57\,\% of the residual sum of squares of least squares. Almost all of them have a price that is too low for the model. Two reasons may explain the small effect on the predictions. The sample is very large for 17 coefficients, and the location encoding already clips the extreme prices, so least squares benefits from it too.
 
-Figure~\ref{fig:dist} shows the same problem on the test. The price is less than 37\,\% of the prediction for 5,370 test sales (3.8\,\%), and more than 2.7 times the prediction for 617 sales only (0.4\,\%). The small group near $-12$ contains sales at about \eur 1.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.8\linewidth]{error_distribution.pdf}
-\caption{Errors of the MM-estimator on the test, with a log scale for the number of sales.}
-\label{fig:dist}
-\end{figure}
-
-The coefficients do change. The one of the log floor area is 0.51 with least squares and 0.29 with the MM-estimator, while the one of its square goes from 0.026 to 0.069. The two terms partly compensate each other, so reading them separately would be fragile.
+The test has the same problem. The price is less than 37\,\% of the prediction for 5,370 test sales (3.8\,\%), and more than 2.7 times the prediction for 617 sales only (0.4\,\%).
 
 Flats are easier to predict than houses, with a MAE of 0.268 against 0.359 for the MM-estimator. DVF gives neither the condition of the dwelling nor its year of construction.
+
+\section{Reading the model}
+
+Table~\ref{tab:effects} translates the coefficients of the MM-estimator into effects on the price. All other variables stay the same in each row. A buyer can check these numbers without knowing the algorithm. For example, a flat of 60\,m$^2$ with 10\,\% more floor area is predicted 8.5\,\% more expensive, so its price per square metre goes down a little.
+
+\begin{table}[ht]
+\centering\small
+\caption{Effect on the predicted price, from the coefficients trained on January to October.}
+\label{tab:effects}
+\begin{tabular}{lcc}
+\toprule
+Change & MM-estimator & Least squares \\
+\midrule
+Floor area $+10\,\%$, flat of 60\,m$^2$ & $+8.5\,\%$ & $+7.1\,\%$ \\
+Floor area $+10\,\%$, house of 100\,m$^2$ & $+7.5\,\%$ & $+7.0\,\%$ \\
+Price level of the section $+10\,\%$ & $+10.5\,\%$ & $+10.8\,\%$ \\
+Land area doubled & $+5.0\,\%$ & $+6.2\,\%$ \\
+One outbuilding instead of none & $+3.9\,\%$ & $+6.6\,\%$ \\
+Four rooms instead of three, same area & $+0.5\,\%$ & $+3.2\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two columns are different although the two models have almost the same error. The MM-estimator gives less weight to the wrong or unusual prices, and the effect of one more room goes from 3.2\,\% to 0.5\,\%. The choice of the loss therefore matters for the explanation, even when the error does not move.
+
+This reading has limits. The effect of the floor area uses four coefficients, and they must be read together. The location variables are averages of past prices, so the model says that a section is expensive but not why. The effects are associations and not causes. XGBoost has up to 2,000 trees of depth 7, and it needs an additional method, such as SHAP values~\cite{shap}, to give this kind of explanation.
 
 \section{Results on contaminated data}
 
@@ -173,7 +218,7 @@ The sales are not rebuilt perfectly. A sale across two communes is cut in two, a
 
 The contamination is artificial. One corrupted row out of five is much more than what DVF seems to contain, since 1.1\,\% of the sales have a price below \eur 300 per square metre. XGBoost kept fixed parameters and 300 trees in this experiment.
 
-To predict a price with DVF, XGBoost with an absolute or pseudo-Huber loss is the best of the tested models. With the absolute loss, it does better than the MM-estimator in 94 departments out of 97. For a linear regression, Huber is enough on the original data and takes a few seconds. The MM-estimator takes about one minute and becomes useful when more than a few per cent of the prices may be wrong.
+The results support the thesis in part. With the logarithm, the location and a robust loss, 17 coefficients give a median relative error of 20.6\,\% against 18.6\,\% for XGBoost, and each effect can be read. XGBoost remains more accurate, and with the absolute loss it does better than the MM-estimator in 94 departments out of 97. If only the error matters, it is the best choice among the tested models. The linear regression is a reasonable choice when the price must be explained to a buyer or a seller and two points of error are acceptable. Huber is enough on the original data. The MM-estimator becomes useful when more than a few per cent of the prices may be wrong. With 20\,\% of prices at \eur 1 it also does better than XGBoost, but XGBoost stays ahead when the floor areas are wrong.
 
 \begin{thebibliography}{9}\small
 \setlength{\itemsep}{1pt}
@@ -183,6 +228,7 @@ To predict a price with DVF, XGBoost with an absolute or pseudo-Huber loss is th
 \bibitem{lts} Rousseeuw, P. J. and Van Driessen, K. (2006). \href{https://www.doi.org/10.1007/S10618-005-0024-4}{Computing LTS regression for large data sets}. \emph{Data Mining and Knowledge Discovery}, 12, 29--45.
 \bibitem{yohai} Yohai, V. J. (1987). \href{https://projecteuclid.org/euclid.aos/1176350366}{High breakdown-point and high efficiency robust estimates for regression}. \emph{Annals of Statistics}, 15(2), 642--656.
 \bibitem{xgb} Chen, T. and Guestrin, C. (2016). \href{https://arxiv.org/abs/1603.02754}{XGBoost: A scalable tree boosting system}. \emph{KDD 2016}, 785--794.
+\bibitem{shap} Lundberg, S. M. and Lee, S.-I. (2017). \href{https://arxiv.org/abs/1705.07874}{A unified approach to interpreting model predictions}. \emph{NeurIPS 2017}.
 \end{thebibliography}
 
 \end{document}

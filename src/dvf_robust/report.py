@@ -86,12 +86,11 @@ def summarise_test(config: StudyConfig, rng: np.random.Generator) -> None:
 
 
 def write_figures(results: Path) -> None:
-    """Draw the three figures of the study."""
+    """Draw the two figures of the study."""
     mpl.use("Agg")
     mpl.rcParams.update({"font.size": 10, "text.color": _INK, "axes.edgecolor": _GRID})
     _draw_test_errors(results)
     _draw_stress_test(results)
-    _draw_error_distribution(results)
 
 
 def _clean(axes: Axes) -> None:
@@ -174,22 +173,4 @@ def _draw_stress_test(results: Path) -> None:
         handles, labels, frameon=False, loc="outside lower center", ncols=len(labels)
     )
     _save(figure, results / "stress_test")
-    plt.close(figure)
-
-
-def _draw_error_distribution(results: Path) -> None:
-    table = pd.read_parquet(results / "test_predictions.parquet")
-    error = np.log(table["price"].to_numpy(np.float64)) - table["MM"].to_numpy(
-        np.float64
-    )
-    bins = np.arange(np.floor(error.min()), np.ceil(error.max()) + 0.25, 0.25)
-    figure, axes = plt.subplots(figsize=(7, 3), layout="constrained")
-    axes.hist(error, bins=bins.tolist(), color=_LINEAR_COLOR, rwidth=0.9)
-    axes.set_yscale("log")
-    axes.minorticks_off()
-    axes.grid(axis="y", color=_GRID, linewidth=0.8)
-    axes.set_xlabel("Log price minus prediction of the MM-estimator", color=_MUTED)
-    axes.set_ylabel("Number of test sales", color=_MUTED)
-    _clean(axes)
-    _save(figure, results / "error_distribution")
     plt.close(figure)

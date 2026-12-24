@@ -16,6 +16,7 @@ from dvf_robust.data import load_dwellings
 from dvf_robust.errors import DvfError
 from dvf_robust.experiments import (
     best_tree_params,
+    construction_steps,
     cross_validate_boosting,
     cross_validate_linear,
     final_test,
@@ -40,6 +41,11 @@ def _sales(config: StudyConfig) -> pd.DataFrame:
 def _cv_linear(config: StudyConfig) -> None:
     table = cross_validate_linear(_sales(config), config)
     table.to_csv(config.results_dir / "cv_linear.csv", index=False)
+
+
+def _steps(config: StudyConfig) -> None:
+    table = construction_steps(_sales(config), config)
+    table.to_csv(config.results_dir / "construction_steps.csv", index=False)
 
 
 def _cv_boosting(config: StudyConfig) -> None:
@@ -81,6 +87,7 @@ def _report(config: StudyConfig) -> None:
 STEPS: dict[str, Callable[[StudyConfig], None]] = {
     "prepare": _prepare,
     "cv-linear": _cv_linear,
+    "steps": _steps,
     "cv-boosting": _cv_boosting,
     "stress": _stress,
     "test": _test,

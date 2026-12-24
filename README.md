@@ -1,6 +1,24 @@
-# Robust linear regressions and XGBoost on DVF 2025
+# Can an explainable linear regression rival XGBoost?
 
-The project predicts the price of a dwelling sold in France in 2025. It compares the ten linear regressions of chapter 7 of the machine learning guide with XGBoost, on the same variables.
+The project predicts the price of a dwelling sold in France in 2025, with the open DVF data. The thesis is that a linear regression, which is easy to explain, can rival other machine learning methods when it is built correctly. Ten linear regressions are compared with XGBoost on the same variables.
+
+The thesis holds in part. The median relative error is 20.6 % for the selected linear regression (MM-estimator, 17 coefficients) and 18.6 % for XGBoost.
+
+## Quick start
+
+You need git and [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/jean-tdg/dvf-robust-regression.git
+cd dvf-robust-regression
+uv sync
+```
+
+The raw data are not in the repository because the file is too large (507 MB). Download the 2025 file from [data.gouv.fr](https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres), put it in `data/raw/`, and write its name in `raw_path` in `params.toml`. A `.txt`, `.gz` or `.zip` file works. Then run:
+
+```bash
+uv run dvf-robust all
+```
 
 The report is in [report/report.pdf](report/report.pdf), with its LaTeX source in [report/report.tex](report/report.tex).
 
@@ -26,6 +44,18 @@ The difference between the MM-estimator and least squares is -0.0006, with a 95 
 
 ![Test error](results/test_errors.png)
 
+## Construction of the linear regression (validation periods)
+
+| Step | Median relative error | Sales predicted within 20 % |
+| --- | --- | --- |
+| Least squares on the price in euros | 40.3 % | 26.8 % |
+| Logarithm of the price and of the areas | 36.5 % | 28.2 % |
+| Department and commune | 21.8 % | 46.3 % |
+| Cadastral section | 20.8 % | 48.3 % |
+| Square and interactions | 20.8 % | 48.3 % |
+| MM-estimator instead of least squares | 20.0 % | 50.0 % |
+| XGBoost, absolute loss, same variables | 18.1 % | 54.0 % |
+
 ## Resistance to contaminated data
 
 We corrupt 1 to 40 % of 60,000 training sales, three times, and measure the error on the sales of September and October, which are left untouched.
@@ -42,16 +72,9 @@ The MM-estimator is the most resistant linear regression. When both errors hit t
 
 ![Contaminated data](results/stress_test.png)
 
-## Installation and use
+## Steps
 
-You need [uv](https://docs.astral.sh/uv/). The compressed DVF file must be in `data/raw/`, and its path is set in `params.toml`.
-
-```bash
-uv sync
-uv run dvf-robust all
-```
-
-Each step also runs alone: `prepare`, `cv-linear`, `cv-boosting`, `stress`, `test`, `diagnostics`, `report`. The whole study takes about twenty minutes on 4 cores.
+Each step also runs alone: `uv run dvf-robust prepare`, then `cv-linear`, `steps`, `cv-boosting`, `stress`, `test`, `diagnostics`, `report`. The whole study takes about twenty minutes on 4 cores.
 
 To rebuild the report, run `latexmk -pdf report.tex` in the `report` folder.
 
@@ -67,9 +90,9 @@ uv run pre-commit install   # the same fast checks before each commit
 The study fits on a laptop, so Ruche is optional. Replace `login` with your user name.
 
 ```bash
-rsync -P -r --exclude .venv projet-dvf login@ruche.mesocentre.universite-paris-saclay.fr:/workdir/login
+rsync -P -r --exclude .venv dvf-robust-regression login@ruche.mesocentre.universite-paris-saclay.fr:/workdir/login
 ssh login@ruche.mesocentre.universite-paris-saclay.fr
-cd $WORKDIR/projet-dvf
+cd $WORKDIR/dvf-robust-regression
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ~/.local/bin/uv sync --no-dev
 sbatch slurm/ruche.sbatch

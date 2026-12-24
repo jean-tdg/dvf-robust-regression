@@ -7,7 +7,7 @@ import pandas as pd
 
 from dvf_robust._types import BoolArray, FloatArray
 
-_CLOSE = 0.20
+CLOSE = 0.20
 
 
 def regression_metrics(
@@ -32,7 +32,7 @@ def regression_metrics(
         "mae_eur": float(np.mean(euros)),
         "medae_eur": float(np.median(euros)),
         "mdape": float(np.median(relative)),
-        "within_20pct": float(np.mean(relative <= _CLOSE)),
+        "within_20pct": float(np.mean(relative <= CLOSE)),
     }
 
 

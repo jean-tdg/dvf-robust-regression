@@ -1,4 +1,4 @@
-"""The four experiments: cross-validation, search, stress test, final test."""
+"""The experiments: validation, construction steps, search, stress and final test."""
 
 import logging
 import time
@@ -27,6 +27,7 @@ from dvf_robust.features import (
     log_price,
 )
 from dvf_robust.linear import (
+    LeastSquares,
     LinearEstimator,
     MEstimator,
     MMEstimator,
@@ -35,12 +36,13 @@ from dvf_robust.linear import (
     leverages,
 )
 from dvf_robust.losses import Huber, Tukey
-from dvf_robust.metrics import plausible_sales, regression_metrics
+from dvf_robust.metrics import CLOSE, plausible_sales, regression_metrics
 
 logger = logging.getLogger(__name__)
 
 _STRESS_ROUNDS = 300
 _STRESS_STREAM = 1
+_LOCATION = ["enc_department", "enc_commune", "enc_section"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,60 @@ def cross_validate_linear(sales: pd.DataFrame, config: StudyConfig) -> pd.DataFr
             logger.info("fold %d %s mae=%.4f", number, name, metrics["mae_log"])
             details = {k: result[k] for k in ("seconds", "iterations", "converged")}
             rows.append({"fold": number, "model": name, **metrics, **details})
+    return pd.DataFrame(rows)
+
+
+def _plain_design(features: pd.DataFrame, left_out: list[str]) -> FloatArray:
+    kept = features.drop(columns=left_out).to_numpy(dtype=np.float64)
+    return np.column_stack([np.ones(len(features)), kept])
+
+
+def _raw_design(sales: pd.DataFrame) -> FloatArray:
+    columns = ["surface", "rooms", "is_house", "land", "n_outbuildings", "n_lots"]
+    table = sales[columns].to_numpy(dtype=np.float64)
+    month = sales["date"].dt.month.to_numpy(dtype=np.float64)
+    return np.column_stack([np.ones(len(sales)), table, month])
+
+
+def construction_steps(sales: pd.DataFrame, config: StudyConfig) -> pd.DataFrame:
+    """Build the linear regression one step at a time on the validation folds.
+
+    The first step predicts the price in euros and can give a negative price, so
+    the steps are compared with relative errors in euros and not with log errors.
+    """
+    rows = []
+    for number, fold in enumerate(config.folds, start=1):
+        split = make_split(sales, fold, config.seed)
+        earlier = sales[sales["date"] < pd.Timestamp(fold.start)]
+        train, later = split.train_features, split.later_features
+        price = split.later_sales["price"].to_numpy(dtype=np.float64)
+        no_place = [*_LOCATION, "commune_size"]
+        raw = least_squares(
+            _raw_design(earlier), earlier["price"].to_numpy(dtype=np.float64)
+        )
+        predictions = {"price in euros": _raw_design(split.later_sales) @ raw}
+        for name, left_out in (
+            ("log price", no_place),
+            ("department and commune", ["enc_section"]),
+            ("cadastral section", []),
+        ):
+            coef = least_squares(_plain_design(train, left_out), split.train_target)
+            predictions[name] = np.exp(_plain_design(later, left_out) @ coef)
+        for name, estimator in (
+            ("curvature and interactions", LeastSquares()),
+            ("MM-estimator", MMEstimator()),
+        ):
+            predictions[name] = np.exp(_array(_fit_linear(split, estimator)))
+        for name, predicted in predictions.items():
+            relative = np.abs(predicted - price) / price
+            rows.append(
+                {
+                    "fold": number,
+                    "step": name,
+                    "mdape": float(np.median(relative)),
+                    "within_20pct": float(np.mean(relative <= CLOSE)),
+                }
+            )
     return pd.DataFrame(rows)
 
 

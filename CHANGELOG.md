@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Figures, README and documentation in English; figures also saved as PDF.
-- LaTeX report in `report/`.
+- LaTeX report in `report/`, centred on the explainability of the linear regression.
+- New step `steps`: construction of the linear regression, one element at a time.
 
 ## 0.1.0 (2026-12-24)
 
