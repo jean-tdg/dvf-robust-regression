@@ -36,13 +36,14 @@ from dvf_robust.linear import (
     leverages,
 )
 from dvf_robust.losses import Huber, Tukey
-from dvf_robust.metrics import CLOSE, plausible_sales, regression_metrics
+from dvf_robust.metrics import plausible_sales, regression_metrics, relative_errors
 
 logger = logging.getLogger(__name__)
 
 _STRESS_ROUNDS = 300
 _STRESS_STREAM = 1
 _LOCATION = ["enc_department", "enc_commune", "enc_section"]
+_NO_LOCATION = [*_LOCATION, "commune_size"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,13 +140,12 @@ def construction_steps(sales: pd.DataFrame, config: StudyConfig) -> pd.DataFrame
         earlier = sales[sales["date"] < pd.Timestamp(fold.start)]
         train, later = split.train_features, split.later_features
         price = split.later_sales["price"].to_numpy(dtype=np.float64)
-        no_place = [*_LOCATION, "commune_size"]
         raw = least_squares(
             _raw_design(earlier), earlier["price"].to_numpy(dtype=np.float64)
         )
         predictions = {"price in euros": _raw_design(split.later_sales) @ raw}
         for name, left_out in (
-            ("log price", no_place),
+            ("log price", _NO_LOCATION),
             ("department and commune", ["enc_section"]),
             ("cadastral section", []),
         ):
@@ -157,15 +157,8 @@ def construction_steps(sales: pd.DataFrame, config: StudyConfig) -> pd.DataFrame
         ):
             predictions[name] = np.exp(_array(_fit_linear(split, estimator)))
         for name, predicted in predictions.items():
-            relative = np.abs(predicted - price) / price
-            rows.append(
-                {
-                    "fold": number,
-                    "step": name,
-                    "mdape": float(np.median(relative)),
-                    "within_20pct": float(np.mean(relative <= CLOSE)),
-                }
-            )
+            errors = relative_errors(price, predicted)
+            rows.append({"fold": number, "step": name, **errors})
     return pd.DataFrame(rows)
 
 
@@ -247,6 +240,28 @@ def cross_validate_boosting(
             logger.info("fold %d %s mae=%.4f", number, name, metrics["mae_log"])
             details = {"seconds": seconds, "n_rounds": model.n_rounds}
             rows.append({"fold": number, "model": name, **metrics, **details})
+    return pd.DataFrame(rows)
+
+
+def boosting_without_location(
+    sales: pd.DataFrame, config: StudyConfig, params: TreeParams
+) -> pd.DataFrame:
+    """Train XGBoost (absolute loss) on the variables of the dwelling only."""
+    rows = []
+    for number, fold in enumerate(config.folds, start=1):
+        split = make_split(sales, fold, config.seed)
+        later = split.later_features.drop(columns=_NO_LOCATION)
+        model = train_with_early_stopping(
+            (split.train_features.drop(columns=_NO_LOCATION), split.train_target),
+            (later, split.later_target),
+            OBJECTIVES["XGB absolute"],
+            params,
+            _boosting_settings(config),
+        )
+        errors = relative_errors(
+            np.exp(split.later_target), np.exp(model.predict(later))
+        )
+        rows.append({"fold": number, **errors, "n_rounds": model.n_rounds})
     return pd.DataFrame(rows)
 
 

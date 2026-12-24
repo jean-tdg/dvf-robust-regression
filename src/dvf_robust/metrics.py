@@ -7,7 +7,7 @@ import pandas as pd
 
 from dvf_robust._types import BoolArray, FloatArray
 
-CLOSE = 0.20
+_CLOSE = 0.20
 
 
 def regression_metrics(
@@ -32,7 +32,19 @@ def regression_metrics(
         "mae_eur": float(np.mean(euros)),
         "medae_eur": float(np.median(euros)),
         "mdape": float(np.median(relative)),
-        "within_20pct": float(np.mean(relative <= CLOSE)),
+        "within_20pct": float(np.mean(relative <= _CLOSE)),
+    }
+
+
+def relative_errors(price: FloatArray, predicted: FloatArray) -> dict[str, float]:
+    """Return the median relative error and the share of close predictions.
+
+    Unlike the log errors, they accept a negative prediction.
+    """
+    relative = np.abs(predicted - price) / price
+    return {
+        "mdape": float(np.median(relative)),
+        "within_20pct": float(np.mean(relative <= _CLOSE)),
     }
 
 

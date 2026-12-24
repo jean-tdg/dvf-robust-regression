@@ -4,6 +4,8 @@ The project predicts the price of a dwelling sold in France in 2025, with the op
 
 The thesis holds in part. The median relative error is 20.6 % for the selected linear regression (MM-estimator, 17 coefficients) and 18.6 % for XGBoost.
 
+An AI assistant (Claude, Anthropic) was used for the code, the analysis and the writing. The report gives the details.
+
 ## Quick start
 
 You need git and [uv](https://docs.astral.sh/uv/).
@@ -54,6 +56,7 @@ The difference between the MM-estimator and least squares is -0.0006, with a 95 
 | Cadastral section | 20.8 % | 48.3 % |
 | Square and interactions | 20.8 % | 48.3 % |
 | MM-estimator instead of least squares | 20.0 % | 50.0 % |
+| XGBoost, absolute loss, without location | 34.8 % | 30.2 % |
 | XGBoost, absolute loss, same variables | 18.1 % | 54.0 % |
 
 ## Resistance to contaminated data

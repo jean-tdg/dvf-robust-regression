@@ -16,6 +16,7 @@ from dvf_robust.data import load_dwellings
 from dvf_robust.errors import DvfError
 from dvf_robust.experiments import (
     best_tree_params,
+    boosting_without_location,
     construction_steps,
     cross_validate_boosting,
     cross_validate_linear,
@@ -52,8 +53,11 @@ def _cv_boosting(config: StudyConfig) -> None:
     sales = _sales(config)
     search = search_boosting(sales, config)
     search.to_csv(config.results_dir / "xgb_search.csv", index=False)
-    table = cross_validate_boosting(sales, config, best_tree_params(search))
+    params = best_tree_params(search)
+    table = cross_validate_boosting(sales, config, params)
     table.to_csv(config.results_dir / "cv_boosting.csv", index=False)
+    table = boosting_without_location(sales, config, params)
+    table.to_csv(config.results_dir / "boosting_without_location.csv", index=False)
 
 
 def _stress(config: StudyConfig) -> None:
