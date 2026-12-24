@@ -1,0 +1,10 @@
+{
+  "n_train": 675139.0,
+  "scale": 0.2990572804956998,
+  "share_rejected": 0.016798022333178796,
+  "share_rejected_below": 0.015881174098963325,
+  "ols_rss_share_of_rejected": 0.5719290374803073,
+  "max_leverage": 0.010658313627648741,
+  "share_high_leverage": 0.02817641996685127,
+  "share_rejected_among_high_leverage": 0.06676128896598854
+}

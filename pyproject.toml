@@ -1,0 +1,102 @@
+[project]
+name = "dvf-robust"
+version = "0.1.0"
+description = "Robust linear regression against XGBoost on French property sales (DVF)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "joblib>=1.4",
+    "matplotlib>=3.9",
+    "numpy>=2",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "xgboost-cpu>=2.1",
+]
+
+[project.scripts]
+dvf-robust = "dvf_robust.cli:run"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [{ include-group = "test" }, { include-group = "lint" }]
+lint = [
+    "import-linter>=2.1",
+    "mypy>=1.18",
+    "nox>=2025.2",
+    "pandas-stubs>=2.2",
+    "pre-commit>=4.0",
+    "ruff>=0.14",
+]
+test = [
+    "hypothesis>=6.100",
+    "pytest>=9.0",
+    "pytest-cov>=6.0",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", # pycodestyle
+    "F",      # Pyflakes
+    "I",      # isort
+    "N",      # pep8-naming
+    "D",      # pydocstyle
+    "B",      # flake8-bugbear
+    "UP",     # pyupgrade
+    "SIM",    # flake8-simplify
+    "ANN",    # flake8-annotations
+    "C90",    # McCabe complexity
+    "PLR",    # Pylint refactoring rules
+    "PTH",    # pathlib
+    "S",      # flake8-bandit
+    "RUF",    # Ruff's own rules
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "ANN401", "PLR2004", "S101"] # assert is how pytest checks
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["joblib.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests", "src"]
+addopts = ["-ra", "--doctest-modules"]
+strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["dvf_robust"]
+branch = true
+
+[tool.importlinter]
+root_package = "dvf_robust"
+
+[[tool.importlinter.contracts]]
+name = "Layers: the numerical core never imports the outer modules"
+type = "layers"
+layers = [
+    "dvf_robust.cli",
+    "dvf_robust.report",
+    "dvf_robust.experiments",
+    "dvf_robust.boosting | dvf_robust.features | dvf_robust.contamination | dvf_robust.data | dvf_robust.config",
+    "dvf_robust.linear | dvf_robust.metrics",
+    "dvf_robust.losses",
+    "dvf_robust._types | dvf_robust.errors",
+]

@@ -1,0 +1,26 @@
+# Paramètres de l'étude, lus une seule fois au démarrage.
+raw_path = "data/raw/ValeursFoncieres-2025.txt.gz"
+cache_path = "data/processed/dwellings.parquet"
+results_dir = "results"
+seed = 2025
+plausible_bounds = [300, 30000] # euros par m², pour le test filtré uniquement
+n_threads = 4
+search_draws = 12
+search_sample = 200000
+contamination_sample = 60000
+contamination_shares = [0.0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4]
+contamination_repeats = 3
+bootstrap_draws = 2000
+
+# Validation chronologique : on apprend toujours sur le passé.
+[[folds]]
+start = 2025-07-01
+end = 2025-09-01
+
+[[folds]]
+start = 2025-09-01
+end = 2025-11-01
+
+[test]
+start = 2025-11-01
+end = 2026-01-01
