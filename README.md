@@ -1,66 +1,70 @@
-# Régressions linéaires robustes et XGBoost sur DVF 2025
+# Robust linear regressions and XGBoost on DVF 2025
 
-Le projet prédit le prix d'un logement vendu en France en 2025. Il compare les dix régressions linéaires du chapitre 7 du guide de machine learning à XGBoost, sur les mêmes variables.
+The project predicts the price of a dwelling sold in France in 2025. It compares the ten linear regressions of chapter 7 of the machine learning guide with XGBoost, on the same variables.
 
-## Résultats sur novembre et décembre 2025 (142 465 ventes)
+The report is in [report/report.pdf](report/report.pdf), with its LaTeX source in [report/report.tex](report/report.tex).
 
-| Modèle | Erreur absolue moyenne (log) | Erreur relative médiane | Ventes prédites à 20 % près |
+## Results on November and December 2025 (142,465 sales)
+
+| Model | Mean absolute error (log) | Median relative error | Sales predicted within 20 % |
 | --- | --- | --- | --- |
-| XGBoost, perte pseudo-Huber | 0,297 | 18,7 % | 52,8 % |
-| XGBoost, perte absolue | 0,298 | 18,6 % | 52,9 % |
-| XGBoost, perte quadratique | 0,304 | 19,5 % | 51,1 % |
-| Huber | 0,319 | 20,7 % | 48,7 % |
-| log-cosh | 0,319 | 20,7 % | 48,7 % |
-| Cauchy | 0,319 | 20,7 % | 48,7 % |
-| Welsch | 0,320 | 20,6 % | 48,8 % |
-| L1 | 0,320 | 20,7 % | 48,7 % |
-| Tukey | 0,320 | 20,6 % | 48,8 % |
-| MM-estimateur | 0,320 | 20,6 % | 48,8 % |
-| Moindres carrés | 0,321 | 21,0 % | 47,9 % |
-| LTS | 0,327 | 20,8 % | 48,4 % |
-| RANSAC | 0,329 | 21,8 % | 46,6 % |
+| XGBoost, pseudo-Huber loss | 0.297 | 18.7 % | 52.8 % |
+| XGBoost, absolute loss | 0.298 | 18.6 % | 52.9 % |
+| XGBoost, squared loss | 0.304 | 19.5 % | 51.1 % |
+| Huber | 0.319 | 20.7 % | 48.7 % |
+| log-cosh | 0.319 | 20.7 % | 48.7 % |
+| Cauchy | 0.319 | 20.7 % | 48.7 % |
+| Welsch | 0.320 | 20.6 % | 48.8 % |
+| L1 | 0.320 | 20.7 % | 48.7 % |
+| Tukey | 0.320 | 20.6 % | 48.8 % |
+| MM-estimator | 0.320 | 20.6 % | 48.8 % |
+| Least squares | 0.321 | 21.0 % | 47.9 % |
+| LTS | 0.327 | 20.8 % | 48.4 % |
+| RANSAC | 0.329 | 21.8 % | 46.6 % |
 
-L'écart entre le MM-estimateur et les moindres carrés vaut -0,0006, avec un intervalle à 95 % de -0,0011 à 0,0000. Sur les données réelles, le choix de la perte change donc peu l'erreur. Celui entre XGBoost (perte absolue) et le MM-estimateur vaut -0,0226, avec un intervalle de -0,0237 à -0,0216.
+The difference between the MM-estimator and least squares is -0.0006, with a 95 % interval from -0.0011 to 0.0000. On the real data, the choice of the loss changes the error very little. The difference between XGBoost (absolute loss) and the MM-estimator is -0.0226, with an interval from -0.0237 to -0.0216.
 
-![Erreur sur le test](results/test_errors.png)
+![Test error](results/test_errors.png)
 
-## Résistance aux données contaminées
+## Resistance to contaminated data
 
-On corrompt de 1 à 40 % de 60 000 ventes d'entraînement, trois fois, et on mesure l'erreur sur les ventes de septembre et octobre laissées intactes.
+We corrupt 1 to 40 % of 60,000 training sales, three times, and measure the error on the sales of September and October, which are left untouched.
 
-| 20 % de lignes corrompues | Prix à 1 € | Surface x 100 | Les deux |
+| 20 % of corrupted rows | Price at €1 | Floor area x 100 | Both |
 | --- | --- | --- | --- |
-| MM-estimateur | 0,327 | 0,346 | 0,347 |
-| Tukey | 0,327 | 0,346 | 0,390 |
-| Huber | 0,363 | 0,347 | 0,498 |
-| Moindres carrés | 2,384 | 0,348 | 0,546 |
-| XGBoost, perte absolue | 0,520 | 0,309 | 0,310 |
+| MM-estimator | 0.327 | 0.346 | 0.347 |
+| Tukey | 0.327 | 0.346 | 0.390 |
+| Huber | 0.363 | 0.347 | 0.498 |
+| Least squares | 2.384 | 0.348 | 0.546 |
+| XGBoost, absolute loss | 0.520 | 0.309 | 0.310 |
 
-Le MM-estimateur est la régression linéaire la plus résistante. Quand les deux erreurs touchent les mêmes lignes, il tient jusqu'à 20 % et cède à 30 % (0,566). XGBoost résiste mieux aux surfaces fausses, mais il cède avant le MM-estimateur quand ce sont les prix qui sont faux.
+The MM-estimator is the most resistant linear regression. When both errors hit the same rows, it holds up to 20 % and fails at 30 % (0.566). XGBoost resists wrong floor areas better, but it fails before the MM-estimator when the prices are wrong.
 
-![Données contaminées](results/stress_test.png)
+![Contaminated data](results/stress_test.png)
 
-## Installation et exécution
+## Installation and use
 
-Il faut [uv](https://docs.astral.sh/uv/). Le fichier DVF compressé doit se trouver dans `data/raw/`, et son chemin se règle dans `params.toml`.
+You need [uv](https://docs.astral.sh/uv/). The compressed DVF file must be in `data/raw/`, and its path is set in `params.toml`.
 
 ```bash
 uv sync
 uv run dvf-robust all
 ```
 
-Chaque étape se lance aussi seule : `prepare`, `cv-linear`, `cv-boosting`, `stress`, `test`, `diagnostics`, `report`. L'ensemble demande une vingtaine de minutes sur 4 coeurs.
+Each step also runs alone: `prepare`, `cv-linear`, `cv-boosting`, `stress`, `test`, `diagnostics`, `report`. The whole study takes about twenty minutes on 4 cores.
 
-## Contrôles
+To rebuild the report, run `latexmk -pdf report.tex` in the `report` folder.
+
+## Checks
 
 ```bash
-uv run nox                  # format, lint, types, couches et tests
-uv run pre-commit install   # mêmes contrôles rapides avant chaque commit
+uv run nox                  # format, lint, types, layers and tests
+uv run pre-commit install   # the same fast checks before each commit
 ```
 
-## Serveurs de Centrale (Ruche)
+## CentraleSupélec cluster (Ruche)
 
-Le calcul tient sur un ordinateur portable, donc Ruche est facultatif. Remplacer `login` par son identifiant.
+The study fits on a laptop, so Ruche is optional. Replace `login` with your user name.
 
 ```bash
 rsync -P -r --exclude .venv projet-dvf login@ruche.mesocentre.universite-paris-saclay.fr:/workdir/login
@@ -72,17 +76,17 @@ sbatch slurm/ruche.sbatch
 squeue -u $USER
 ```
 
-Le script demande 20 coeurs et 40 Go sur `cpu_short`, dont la durée est limitée à une heure. Il n'a pas encore été exécuté sur Ruche. Documentation : [partitions](https://mesocentre.pages.centralesupelec.fr/user_doc/ruche/07_slurm_partitions_description/), [connexion](https://mesocentre.pages.centralesupelec.fr/user_doc/ruche/03_connection_and_file_transfer/).
+The script asks for 20 cores and 40 GB on `cpu_short`, which is limited to one hour. It has not been run on Ruche yet. Documentation: [partitions](https://mesocentre.pages.centralesupelec.fr/user_doc/ruche/07_slurm_partitions_description/), [connection](https://mesocentre.pages.centralesupelec.fr/user_doc/ruche/03_connection_and_file_transfer/).
 
-## Organisation
+## Layout
 
-| Module | Rôle |
+| Module | Role |
 | --- | --- |
-| `data.py` | lecture du fichier brut, une ligne par vente |
-| `features.py` | variables et encodage de la localisation |
-| `losses.py`, `linear.py` | pertes robustes, IRLS, LTS, RANSAC, MM |
+| `data.py` | reads the raw file, one row per sale |
+| `features.py` | variables and location encoding |
+| `losses.py`, `linear.py` | robust losses, IRLS, LTS, RANSAC, MM |
 | `boosting.py` | XGBoost |
-| `contamination.py`, `experiments.py` | expériences |
-| `metrics.py`, `report.py` | mesures, tableaux et figures |
+| `contamination.py`, `experiments.py` | experiments |
+| `metrics.py`, `report.py` | measures, tables and figures |
 
-Les choix de modélisation et leurs limites sont dans [docs/adr](docs/adr/0001-choix-de-modelisation.md).
+The modelling choices and their limits are in [docs/adr](docs/adr/0001-modelling-choices.md).

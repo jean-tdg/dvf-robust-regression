@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 
 from dvf_robust.boosting import OBJECTIVES
@@ -28,9 +29,9 @@ _STRESS_STYLE = {
     "XGB absolute": ("#ee7fac", "v"),
 }
 _KIND_TITLES = {
-    "vertical": "Prix remplacé par 1 €",
-    "surface": "Surface multipliée par 100",
-    "leverage": "Les deux erreurs à la fois",
+    "vertical": "Price replaced by €1",
+    "surface": "Floor area multiplied by 100",
+    "leverage": "Both errors at once",
 }
 
 
@@ -85,11 +86,12 @@ def summarise_test(config: StudyConfig, rng: np.random.Generator) -> None:
 
 
 def write_figures(results: Path) -> None:
-    """Draw the two figures of the study."""
+    """Draw the three figures of the study."""
     mpl.use("Agg")
     mpl.rcParams.update({"font.size": 10, "text.color": _INK, "axes.edgecolor": _GRID})
     _draw_test_errors(results)
     _draw_stress_test(results)
+    _draw_error_distribution(results)
 
 
 def _clean(axes: Axes) -> None:
@@ -98,8 +100,10 @@ def _clean(axes: Axes) -> None:
     axes.set_axisbelow(True)
 
 
-def _french(value: float, digits: int) -> str:
-    return f"{value:.{digits}f}".replace(".", ",")
+def _save(figure: Figure, stem: Path) -> None:
+    """Save a figure as PNG for the README and as PDF for the LaTeX report."""
+    figure.savefig(stem.with_suffix(".png"), dpi=200)
+    figure.savefig(stem.with_suffix(".pdf"), metadata={"CreationDate": None})
 
 
 def _draw_test_errors(results: Path) -> None:
@@ -113,14 +117,14 @@ def _draw_test_errors(results: Path) -> None:
             row["mae_log"],
             height=0.62,
             color=_TREE_COLOR if is_tree else _LINEAR_COLOR,
-            label={True: "XGBoost", False: "Modèle linéaire"}[is_tree],
+            label={True: "XGBoost", False: "Linear model"}[is_tree],
         )
         axes.text(
-            row["mae_log"] + 0.004, position, _french(row["mae_log"], 3), va="center"
+            row["mae_log"] + 0.004, position, f"{row['mae_log']:.3f}", va="center"
         )
     axes.set_yticks(range(len(chosen)), chosen["model"], color=_INK)
     axes.invert_yaxis()
-    axes.set_xlabel("Erreur absolue moyenne sur le log du prix", color=_MUTED)
+    axes.set_xlabel("Mean absolute error on the log price", color=_MUTED)
     handles, labels = axes.get_legend_handles_labels()
     unique = dict(zip(labels, handles, strict=True))
     figure.legend(
@@ -130,12 +134,12 @@ def _draw_test_errors(results: Path) -> None:
         loc="outside lower center",
         ncols=2,
     )
-    axes.set_title("Erreur sur le test, novembre et décembre 2025", loc="left")
+    axes.set_title("Test error, November and December 2025", loc="left")
     axes.set_xticks([0, 0.1, 0.2, 0.3])
     axes.set_xlim(0, 0.36)
-    axes.xaxis.set_major_formatter(FuncFormatter(lambda v, _: _french(v, 1)))
+    axes.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.1f}"))
     _clean(axes)
-    figure.savefig(results / "test_errors.png", dpi=200)
+    _save(figure, results / "test_errors")
     plt.close(figure)
 
 
@@ -158,16 +162,34 @@ def _draw_stress_test(results: Path) -> None:
                 label=model,
             )
         axes.set_yscale("log")
-        axes.set_yticks([0.3, 0.5, 1, 2, 5], ["0,3", "0,5", "1", "2", "5"])
+        axes.set_yticks([0.3, 0.5, 1, 2, 5], ["0.3", "0.5", "1", "2", "5"])
         axes.minorticks_off()
         axes.grid(axis="y", color=_GRID, linewidth=0.8)
         axes.set_title(title, loc="left")
-        axes.set_xlabel("Part de lignes d'entraînement corrompues (%)", color=_MUTED)
+        axes.set_xlabel("Share of corrupted training rows (%)", color=_MUTED)
         _clean(axes)
-    panels[0].set_ylabel("Erreur absolue moyenne (log du prix)", color=_MUTED)
+    panels[0].set_ylabel("Mean absolute error (log price)", color=_MUTED)
     handles, labels = panels[0].get_legend_handles_labels()
     figure.legend(
         handles, labels, frameon=False, loc="outside lower center", ncols=len(labels)
     )
-    figure.savefig(results / "stress_test.png", dpi=200)
+    _save(figure, results / "stress_test")
+    plt.close(figure)
+
+
+def _draw_error_distribution(results: Path) -> None:
+    table = pd.read_parquet(results / "test_predictions.parquet")
+    error = np.log(table["price"].to_numpy(np.float64)) - table["MM"].to_numpy(
+        np.float64
+    )
+    bins = np.arange(np.floor(error.min()), np.ceil(error.max()) + 0.25, 0.25)
+    figure, axes = plt.subplots(figsize=(7, 3), layout="constrained")
+    axes.hist(error, bins=bins.tolist(), color=_LINEAR_COLOR, rwidth=0.9)
+    axes.set_yscale("log")
+    axes.minorticks_off()
+    axes.grid(axis="y", color=_GRID, linewidth=0.8)
+    axes.set_xlabel("Log price minus prediction of the MM-estimator", color=_MUTED)
+    axes.set_ylabel("Number of test sales", color=_MUTED)
+    _clean(axes)
+    _save(figure, results / "error_distribution")
     plt.close(figure)

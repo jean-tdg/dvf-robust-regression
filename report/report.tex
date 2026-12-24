@@ -1,0 +1,188 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,booktabs,graphicx,textcomp}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\MAD}{MAD}
+\newcommand{\eur}{\texteuro}
+
+\title{Robust linear regressions and XGBoost on DVF 2025}
+\author{Jean Truding}
+\date{24 December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Question and data}
+
+The DVF file (\emph{demandes de valeurs fonci\`eres}) lists French property sales, and some of them are recorded at \eur 1. There are 350 such sales in 2025 among the sales of a single dwelling. Least squares gives them a very large influence, because it squares the residuals. This report tests ten linear regressions from the course on these data, from least squares to the MM-estimator, and then compares them with XGBoost.
+
+On the sales of November and December 2025, the error of XGBoost is about 7\,\% lower than the error of the MM-estimator. The robust regressions gain very little over least squares on the original data. The gap becomes large when errors are added to the training sample.
+
+DVF is published by the French tax administration (DGFiP) from notarial deeds and the land register~\cite{dvf}. Alsace, Moselle and Mayotte are not covered. The 2025 file has 3,793,113 lines. A sale often takes several lines, one per building or plot, and the total price is repeated on each of them. There is no sale identifier. I therefore grouped the lines with the same date, price, commune and disposition number.
+
+A price can be attributed to a dwelling only if the sale contains one dwelling. I kept ordinary sales with one house or one flat, with or without outbuildings, and without business premises. This leaves 817,604 sales, of which 463,104 are houses and 354,500 are flats. The median price is \eur 185,000 and the mean price is \eur 244,743. The median price per square metre is \eur 2,569.
+
+No sale was removed because of its price. There are 847 sales below \eur 1,000, and the highest price is \eur 257.5 million for a single dwelling. DVF does not say whether a sale at \eur 1 is a typing error or a transfer between relatives, so these rows stay in the training data.
+
+\section{Variables and protocol}
+
+The target is the logarithm of the price. All models receive the same twelve variables: floor area, number of rooms, type of dwelling, land (area and presence), outbuildings, lots, month, number of sales in the commune and three location variables. The linear models also have a constant, the square of the log floor area and three interactions with the type of dwelling, which gives 17 coefficients. XGBoost can find these shapes alone.
+
+Location is hard to code, because the sample covers 30,582 communes and 159,405 cadastral sections. I used a target encoding. For each department, then each commune, then each section, we compute the mean deviation of the log price per square metre. The mean of a section is pulled towards the mean of its commune with a weight equal to 10 sales. The deviations are clipped at 3 robust standard deviations before the mean.
+
+This kind of encoding can put the price of a sale into its own variables. To avoid this, the encoding of a training row is computed on the four fifths of the sample that do not contain it. Validation and test sales are encoded with past sales only.
+
+The split follows time. The models are compared on two validation periods: July and August after training on January to June, then September and October after training on January to August. The test covers November and December, with 142,465 sales. It was used once, after the choice of the models and parameters.
+
+The main measure is the mean absolute error on the log price, written MAE. I also give the median relative error in euros and the share of sales predicted within 20\,\%. The 95\,\% intervals come from a bootstrap with 2,000 draws of whole communes, because sales in the same commune share the same location error.
+
+\section{Models}
+
+In 1964, Huber proposed to replace the square of the residuals by a function that grows more slowly~\cite{huber}. The resulting M-estimator minimises
+\begin{equation}
+\hat{w} = \argmin_{w} \sum_{i=1}^{n} \rho\!\left(\frac{y_i - x_i^{\top} w}{\hat{s}}\right),
+\qquad \hat{s} = 1.4826 \times \MAD(e_1,\dots,e_n),
+\end{equation}
+where $e_i = y_i - x_i^{\top} w$ and $\hat{s}$ is a robust scale of the residuals. It is computed by iteratively reweighted least squares (IRLS). At each pass, the observations with a large residual get a smaller weight $\rho'(u_i)/u_i$, with $u_i = e_i/\hat{s}$, and the regression is fitted again. I programmed this algorithm with six losses: Huber, absolute value (L1), log-cosh, Cauchy, Welsch and Tukey. The constants are those of the course, for example 1.345 for Huber and 4.685 for Tukey. They give 95\,\% efficiency when the noise is Gaussian~\cite{holland}. Table~\ref{tab:losses} gives the weights. The Cauchy, Welsch and Tukey losses are not convex, so their computation starts from the Huber solution.
+
+\begin{table}[ht]
+\centering\small
+\caption{Weight of an observation with standardised residual $u$.}
+\label{tab:losses}
+\begin{tabular}{llll}
+\toprule
+Loss & Weight $\rho'(u)/u$ & Constant & Convex \\
+\midrule
+Huber & $\min(1,\ \delta/|u|)$ & $\delta = 1.345$ & yes \\
+L1 & $1/|u|$ & none & yes \\
+log-cosh & $\tanh(u)/u$ & none & yes \\
+Cauchy & $1/(1+u^2/c^2)$ & $c = 2.385$ & no \\
+Welsch & $\exp(-u^2/c^2)$ & $c = 2.985$ & no \\
+Tukey & $(1-u^2/c^2)^2$ if $|u| \le c$, else $0$ & $c = 4.685$ & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These estimators protect badly against a point whose explanatory variables are also wrong. Such a point pulls the line towards itself and its residual becomes small. Three other methods deal with this case:
+\begin{itemize}
+\item LTS (least trimmed squares) minimises the sum of the smallest squared residuals over half of the observations. I followed the FAST-LTS algorithm of Rousseeuw and Van Driessen~\cite{lts}, with 1,000 random starts and one L1 start.
+\item RANSAC fits the model on small random subsets and keeps the one with the most observations close to it.
+\item The MM-estimator of Yohai~\cite{yohai} starts from the LTS solution, fixes the scale, then applies the Tukey loss.
+\end{itemize}
+
+XGBoost~\cite{xgb} adds decision trees one after the other. I trained it with three losses: squared, absolute and pseudo-Huber. Twelve sets of parameters were tried on 200,000 sales, with validation MAE between 0.2827 and 0.2839. The selected set has a depth of 7 and an L2 penalty of 26. The learning rate is 0.05, and the number of trees comes from early stopping on the last validation period, with a maximum of 2,000.
+
+\section{Results on the original data}
+
+On the two validation periods, the six M-estimators and the MM-estimator all have a mean MAE between 0.3013 and 0.3014. Least squares is at 0.3065, LTS at 0.3056 and RANSAC at 0.3462. I also moved the constants to check their effect. Huber gives 0.3013 with $\delta = 1$ and 0.3018 with $\delta = 2$, and Tukey gives 0.3023 with $c = 3$ and 0.3013 with $c = 6$. I kept the constants of the course. XGBoost is at 0.2801 with the absolute loss, 0.2803 with the pseudo-Huber loss and 0.2871 with the squared loss.
+
+XGBoost is also ahead of all linear regressions on the test (Table~\ref{tab:test}). With the absolute loss, its MAE is lower than that of the MM-estimator by 0.0226, with an interval from 0.0216 to 0.0237. The median relative error goes from 20.6\,\% to 18.6\,\%.
+
+\begin{table}[ht]
+\centering\small
+\caption{Errors on the test, November and December 2025 (142,465 sales).}
+\label{tab:test}
+\begin{tabular}{lcccc}
+\toprule
+Model & MAE (log) & RMSE (log) & Median relative error & Within 20\,\% \\
+\midrule
+XGBoost, pseudo-Huber & 0.297 & 0.566 & 18.7\,\% & 52.8\,\% \\
+XGBoost, absolute & 0.298 & 0.569 & 18.6\,\% & 52.9\,\% \\
+XGBoost, squared & 0.304 & 0.560 & 19.5\,\% & 51.1\,\% \\
+\midrule
+Huber & 0.319 & 0.589 & 20.7\,\% & 48.7\,\% \\
+log-cosh & 0.319 & 0.589 & 20.7\,\% & 48.7\,\% \\
+Cauchy & 0.319 & 0.590 & 20.7\,\% & 48.7\,\% \\
+Welsch & 0.320 & 0.592 & 20.6\,\% & 48.8\,\% \\
+L1 & 0.320 & 0.592 & 20.7\,\% & 48.7\,\% \\
+Tukey & 0.320 & 0.592 & 20.6\,\% & 48.8\,\% \\
+MM-estimator & 0.320 & 0.592 & 20.6\,\% & 48.8\,\% \\
+Least squares & 0.321 & 0.582 & 21.0\,\% & 47.9\,\% \\
+LTS & 0.327 & 0.605 & 20.8\,\% & 48.4\,\% \\
+RANSAC & 0.329 & 0.592 & 21.8\,\% & 46.6\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The six M-estimators and the MM-estimator are almost equal. Huber gains 0.0015 of MAE over least squares, with an interval from 0.0010 to 0.0019. For the MM-estimator the gain is 0.0006 and the interval touches zero. Least squares has the best RMSE of the linear models, which is expected since the RMSE also squares the errors.
+
+The wrong or unusual prices still weigh a lot in the fit. The MM-estimator gives a weight of zero to 1.7\,\% of the 675,139 training sales, and these sales carry 57\,\% of the residual sum of squares of least squares. Almost all of them have a price that is too low for the model. Two reasons may explain the small effect on the predictions. The sample is very large for 17 coefficients, and the location encoding already clips the extreme prices, so least squares benefits from it too.
+
+Figure~\ref{fig:dist} shows the same problem on the test. The price is less than 37\,\% of the prediction for 5,370 test sales (3.8\,\%), and more than 2.7 times the prediction for 617 sales only (0.4\,\%). The small group near $-12$ contains sales at about \eur 1.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\linewidth]{error_distribution.pdf}
+\caption{Errors of the MM-estimator on the test, with a log scale for the number of sales.}
+\label{fig:dist}
+\end{figure}
+
+The coefficients do change. The one of the log floor area is 0.51 with least squares and 0.29 with the MM-estimator, while the one of its square goes from 0.026 to 0.069. The two terms partly compensate each other, so reading them separately would be fragile.
+
+Flats are easier to predict than houses, with a MAE of 0.268 against 0.359 for the MM-estimator. DVF gives neither the condition of the dwelling nor its year of construction.
+
+\section{Results on contaminated data}
+
+To separate the methods, I corrupted a known share of the training sample, from 1\,\% to 40\,\%. The experiment uses 60,000 sales and three draws per level. The error is measured on the sales of September and October, which are left untouched and limited to prices between \eur 300 and \eur 30,000 per square metre. Three errors are simulated: a price replaced by \eur 1, a floor area multiplied by 100 as after a missing decimal point, and both on the same row.
+
+\begin{table}[ht]
+\centering\small
+\caption{MAE (log) with 20\,\% of corrupted training rows.}
+\label{tab:stress}
+\begin{tabular}{lcccc}
+\toprule
+Model & No error & Price at \eur 1 & Floor area $\times$ 100 & Both \\
+\midrule
+MM-estimator & 0.302 & 0.327 & 0.346 & 0.347 \\
+Tukey & 0.302 & 0.327 & 0.346 & 0.390 \\
+Huber & 0.302 & 0.363 & 0.347 & 0.498 \\
+Least squares & 0.303 & 2.384 & 0.348 & 0.546 \\
+XGBoost, absolute & 0.287 & 0.520 & 0.309 & 0.310 \\
+XGBoost, pseudo-Huber & 0.287 & 0.363 & 0.309 & 0.315 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With prices at \eur 1, least squares gets worse from 1\,\% of errors and its MAE reaches 1.20 at 10\,\% (Figure~\ref{fig:stress}). Huber holds up to about 10\,\%. Tukey and the MM-estimator are still at 0.374 with 40\,\% of wrong prices. At this level, XGBoost with the absolute loss is at 3.77.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{stress_test.pdf}
+\caption{MAE against the share of corrupted training rows, mean of three draws, log scale. OLS is least squares and XGB absolute is XGBoost with the absolute loss.}
+\label{fig:stress}
+\end{figure}
+
+The third error creates points that are wrong in both price and floor area. The MM-estimator is then the best regression at 5\,\% and 10\,\%, with 0.307 and 0.314. LTS does about as well at 20\,\%, with 0.345. At 30\,\% the MM-estimator fails and its MAE rises to 0.566. The corrupted rows all have the same price, so a model can pass exactly through them.
+
+Floor areas multiplied by 100 do not separate the linear models, because the squared term of the floor area follows the wrong rows without a large residual. XGBoost resists better, since a tree can isolate the very large floor areas in one leaf.
+
+On average over the levels and the three errors, the MM-estimator has the lowest MAE, 0.362. Tukey is at 0.369, XGBoost with the pseudo-Huber loss at 0.393 and least squares at 1.001. I selected the MM-estimator on this criterion, before the test.
+
+\section{Limits and conclusion}
+
+The sales are not rebuilt perfectly. A sale across two communes is cut in two, and each part carries the total price. Sales of several dwellings are excluded. The study covers one year and the test two months. Guadeloupe is the department with the worst predictions, with a MAE of 0.857 for the MM-estimator on 371 sales.
+
+The contamination is artificial. One corrupted row out of five is much more than what DVF seems to contain, since 1.1\,\% of the sales have a price below \eur 300 per square metre. XGBoost kept fixed parameters and 300 trees in this experiment.
+
+To predict a price with DVF, XGBoost with an absolute or pseudo-Huber loss is the best of the tested models. With the absolute loss, it does better than the MM-estimator in 94 departments out of 97. For a linear regression, Huber is enough on the original data and takes a few seconds. The MM-estimator takes about one minute and becomes useful when more than a few per cent of the prices may be wrong.
+
+\begin{thebibliography}{9}\small
+\setlength{\itemsep}{1pt}
+\bibitem{dvf} DGFiP. \href{https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres}{Demandes de valeurs fonci\`eres}. data.gouv.fr, accessed 24 December 2026.
+\bibitem{huber} Huber, P. J. (1964). \href{https://www.projecteuclid.org/euclid.aoms/1177703732}{Robust estimation of a location parameter}. \emph{Annals of Mathematical Statistics}, 35(1), 73--101.
+\bibitem{holland} Holland, P. W. and Welsch, R. E. (1977). \href{https://scilit.com/publications/845d6579e5491be9fff52b64243eb744}{Robust regression using iteratively reweighted least-squares}. \emph{Communications in Statistics}, 6(9), 813--827.
+\bibitem{lts} Rousseeuw, P. J. and Van Driessen, K. (2006). \href{https://www.doi.org/10.1007/S10618-005-0024-4}{Computing LTS regression for large data sets}. \emph{Data Mining and Knowledge Discovery}, 12, 29--45.
+\bibitem{yohai} Yohai, V. J. (1987). \href{https://projecteuclid.org/euclid.aos/1176350366}{High breakdown-point and high efficiency robust estimates for regression}. \emph{Annals of Statistics}, 15(2), 642--656.
+\bibitem{xgb} Chen, T. and Guestrin, C. (2016). \href{https://arxiv.org/abs/1603.02754}{XGBoost: A scalable tree boosting system}. \emph{KDD 2016}, 785--794.
+\end{thebibliography}
+
+\end{document}

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Figures, README and documentation in English; figures also saved as PDF.
+- LaTeX report in `report/`.
+
 ## 0.1.0 (2026-12-24)
 
-- Première version : nettoyage de DVF 2025, dix régressions linéaires, XGBoost, données contaminées, test final.
+- First version: cleaning of DVF 2025, ten linear regressions, XGBoost, contaminated data, final test.

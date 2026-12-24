@@ -1,6 +1,6 @@
 #!/bin/bash
-# Lance toute l'étude sur Ruche, le mésocentre de CentraleSupélec et Paris-Saclay.
-# Depuis la racine du projet, dans $WORKDIR :  sbatch slurm/ruche.sbatch
+# Run the whole study on Ruche, the CentraleSupélec and Paris-Saclay cluster.
+# From the project root, in $WORKDIR:  sbatch slurm/ruche.sbatch
 #SBATCH --job-name=dvf-robust
 #SBATCH --partition=cpu_short
 #SBATCH --nodes=1
@@ -17,8 +17,8 @@ export PATH="${HOME}/.local/bin:${PATH}"
 export UV_CACHE_DIR="${WORKDIR}/.cache/uv"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
 
-# Le fichier de paramètres est recopié avec le nombre de coeurs réservés.
+# Copy the parameter file with the number of reserved cores.
 sed "s/^n_threads = .*/n_threads = ${SLURM_CPUS_PER_TASK}/" params.toml > "params-${SLURM_JOB_ID}.toml"
 
-# L'environnement est installé avant, sur la frontale : uv sync --no-dev
+# Install the environment first, on the login node: uv sync --no-dev
 uv run --no-sync dvf-robust all --config "params-${SLURM_JOB_ID}.toml"
