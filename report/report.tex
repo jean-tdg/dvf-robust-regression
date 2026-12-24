@@ -210,7 +210,7 @@ The third error creates points that are wrong in both price and floor area. The 
 
 Floor areas multiplied by 100 do not separate the linear models, because the squared term of the floor area follows the wrong rows without a large residual. XGBoost resists better, since a tree can isolate the very large floor areas in one leaf.
 
-On average over the levels and the three errors, the MM-estimator has the lowest MAE, 0.362. Tukey is at 0.369, XGBoost with the pseudo-Huber loss at 0.393 and least squares at 1.001. I selected the MM-estimator on this criterion, before the test.
+On average over the levels and the three errors, the MM-estimator has the lowest MAE, 0.362. Tukey is at 0.369, XGBoost with the pseudo-Huber loss at 0.392 and least squares at 1.001. I selected the MM-estimator on this criterion, before the test.
 
 \section{Limits and conclusion}
 
